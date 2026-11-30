@@ -1,4 +1,5 @@
-import { ARENA, BEAT, COL, UNIT, beatTime, mulberry32 } from "./config";
+import { ARENA, BEAT, COL, SECTIONS, UNIT, beatTime, mulberry32, sectionAt } from "./config";
+import { DIFFICULTY, Difficulty } from "./difficulty";
 
 /**
  * A bullet's position is a pure function of song time (except aimed bullets, whose
@@ -110,8 +111,15 @@ type Opts = Partial<
   >
 >;
 
-const rng = mulberry32(1225);
+let rng = mulberry32(1225);
 let out: Bullet[] = [];
+let diffTable: Record<number, Difficulty> = DIFFICULTY;
+let raw = false; // true while emitting the hand-made intro patterns, which are never scaled
+
+const diffAt = (beat: number) => diffTable[sectionAt(beat).section.beat]?.density ?? 1;
+/** Scale a present count by the section's difficulty. */
+const cnt = (beat: number, n: number) => Math.max(1, Math.round(n * diffAt(beat)));
+const speedAt = (beat: number) => 1 + (diffAt(beat) - 1) * 0.3;
 let style = { color: COL.mint, pattern: 0 };
 
 function setStyle(color: number, pattern: number) {
@@ -120,6 +128,12 @@ function setStyle(color: number, pattern: number) {
 
 /** beat: spawn beat; x/y: screen position; vx/vy: speed units. */
 function shot(beat: number, x: number, y: number, vx: number, vy: number, o: Opts = {}): Bullet {
+  if (!raw) {
+    const k = speedAt(beat);
+    vx *= k;
+    vy *= k;
+    if (o.orbGrow) o = { ...o, orbGrow: o.orbGrow * k };
+  }
   const b: Bullet = {
     t: beatTime(beat),
     x,
@@ -155,7 +169,10 @@ function shot(beat: number, x: number, y: number, vx: number, vy: number, o: Opt
 
 /** The original coordinate system: posX -50 is the right edge and +speedX moves left. */
 function L(beat: number, posX: number, posY: number, speedX: number, speedY: number, o?: Opts) {
-  return shot(beat, -posX, posY, -speedX, speedY, o);
+  raw = true;
+  const b = shot(beat, -posX, posY, -speedX, speedY, o);
+  raw = false;
+  return b;
 }
 
 const dir = (a: number, s: number): [number, number] => [Math.cos(a) * s, Math.sin(a) * s];
@@ -163,6 +180,7 @@ const LEFT = Math.PI;
 const RIGHT_EDGE = 54;
 
 function ring(beat: number, cx: number, cy: number, n: number, speed: number, o: Opts & { phase?: number } = {}) {
+  n = cnt(beat, n);
   for (let i = 0; i < n; i++) {
     const [vx, vy] = dir((o.phase ?? 0) + (i / n) * TAU, speed);
     shot(beat, cx, cy, vx, vy, o);
@@ -170,6 +188,12 @@ function ring(beat: number, cx: number, cy: number, n: number, speed: number, o:
 }
 
 function fan(beat: number, cx: number, cy: number, angle: number, spread: number, n: number, speed: number, o: Opts = {}) {
+  // denser fans get wider, not tighter, so they never close into a wall
+  if (n > 1) {
+    const m = cnt(beat, n);
+    spread *= (m - 1) / (n - 1);
+    n = m;
+  }
   for (let i = 0; i < n; i++) {
     const a = angle + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread);
     const [vx, vy] = dir(a, speed);
@@ -178,6 +202,11 @@ function fan(beat: number, cx: number, cy: number, angle: number, spread: number
 }
 
 function aimFan(beat: number, cx: number, cy: number, n: number, spread: number, speed: number, o: Opts = {}) {
+  if (n > 1 && spread > 0) {
+    const m = cnt(beat, n);
+    spread *= (m - 1) / (n - 1);
+    n = m;
+  }
   for (let i = 0; i < n; i++) {
     const off = n === 1 ? 0 : (i / (n - 1) - 0.5) * spread;
     shot(beat, cx, cy, -speed, 0, { ...o, aim: true, aimOff: off });
@@ -197,6 +226,7 @@ function spiral(
   o: Opts = {}
 ) {
   const steps = Math.round(beats * rate);
+  arms = cnt(b0, arms);
   for (let s = 0; s < steps; s++) {
     const u = s / rate;
     for (let k = 0; k < arms; k++) {
@@ -209,6 +239,7 @@ function spiral(
 /** Row entering from the top (vy < 0) or bottom (vy > 0). */
 function curtain(beat: number, fromTop: boolean, spacing: number, shift: number, vy: number, o: Opts = {}) {
   const y = fromTop ? ARENA.maxY + 3 : ARENA.minY - 3;
+  spacing /= diffAt(beat);
   for (let x = ARENA.minX + 2 + shift; x < ARENA.maxX; x += spacing) {
     shot(beat, x, y, 0, fromTop ? -vy : vy, o);
   }
@@ -228,6 +259,7 @@ function bloom(
   childColor?: number
 ) {
   const p = { x: 0, y: 0 };
+  n = cnt(beat, n);
   for (let i = 0; i < n; i++) {
     const [vx, vy] = dir((i / n) * TAU, speed);
     const parent = shot(beat, cx, cy, vx, vy, { ...o, life: split });
@@ -238,6 +270,7 @@ function bloom(
 
 /** Spinning formation: `arms` spokes of `per` presents, rotating at w rad/beat while drifting with (vx, vy). */
 function pinwheel(beat: number, cx: number, cy: number, arms: number, per: number, spacing: number, w: number, vx: number, vy: number, o: Opts = {}) {
+  // formations keep their shape at every difficulty (more spokes would close them into discs)
   for (let a = 0; a < arms; a++)
     for (let j = 1; j <= per; j++) shot(beat, cx, cy, vx, vy, { ...o, orbR: spacing * j, orbA0: (a / arms) * TAU, orbW: w });
 }
@@ -246,6 +279,7 @@ function pinwheel(beat: number, cx: number, cy: number, arms: number, per: numbe
 function shapeBurst(beat: number, cx: number, cy: number, kind: "heart" | "star", n: number, speed: number, rot: number, o: Opts = {}) {
   const c = Math.cos(rot);
   const s = Math.sin(rot);
+  n = cnt(beat, n);
   for (let i = 0; i < n; i++) {
     const t = i / n;
     let x: number, y: number;
@@ -331,16 +365,31 @@ function doubleAttempt(x: number) {
     L(x + 0.75 + (i / 10) * 0.5, -50, -D - (i / 8) * 15, 1, 0);
   }
 }
+/** A present is ~2.8 units across; gaps get widened by this much. */
+const BOX = 2.8;
+
 function fullSweep(x: number, flip = 1) {
   for (let i = 0; i < 30; i++) {
     if (i == 10 || i == 11 || i == 20 || i == 21) continue;
-    L(x + (i / 30) * 2.5, -50, flip * (-25 + (i / 29) * 50), 1, 0);
+    // nudge the presents either side of each gap apart so the gap is one box wider
+    const nudge = i == 9 || i == 19 ? -BOX / 2 : i == 12 || i == 22 ? BOX / 2 : 0;
+    L(x + (i / 30) * 2.5, -50, flip * (-25 + (i / 29) * 50 + nudge), 1, 0);
   }
 }
 function diamond(x: number) {
+  // Getting out of the X means crossing a leading half and then a trailing half, so each diagonal
+  // has two gaps a box wider (between presents 2|3 and 7|8). The middle stays put, so the crossing
+  // still lands on its beat; presents 1-2 and 8-9 slide a box outward along the line
+  // (the very first and last stay put so the pattern still starts and ends on the beat).
+  const stepT = 0.225 * UNIT; // spacing along x between consecutive presents
+  const stepY = 5;
+  const len = Math.hypot(stepT, stepY);
   for (let i = 0; i <= 10; i++) {
-    L(x + (i / 10) * 2.25, -50, -25 + (i / 10) * 50, 1, 0);
-    L(x + (i / 10) * 2.25, -50, 25 - (i / 10) * 50, 1, 0);
+    const nudge = i === 1 || i === 2 ? -BOX : i === 8 || i === 9 ? BOX : 0; // ends stay on their beats
+    const dt = (nudge * (stepT / len)) / UNIT; // beats
+    const dy = nudge * (stepY / len);
+    L(x + (i / 10) * 2.25 + dt, -50, -25 + (i / 10) * 50 + dy, 1, 0);
+    L(x + (i / 10) * 2.25 + dt, -50, 25 - (i / 10) * 50 - dy, 1, 0);
   }
 }
 function pair(beat: number, y: number) {
@@ -413,8 +462,9 @@ function firstDrop() {
     ring(b, 44, 0, 8, 0.55, { color: COL.mint, pattern: 0, phase: ph });
     ring(b + 0.5, 44, 0, 4, 0.55, { color: COL.sky, pattern: 3, phase: ph + 0.4 });
   }
-  pinwheel(56, 58, 12, 8, 1, 6, 2, -0.45, 0, { color: COL.violet, pattern: 3 });
-  pinwheel(57, 58, -12, 8, 1, 6, -2, -0.45, 0, { color: COL.violet, pattern: 3 });
+  // these roll through quickly so they're gone before the beat-60 fill
+  pinwheel(56, 58, 12, 8, 1, 6, 2, -0.7, 0, { color: COL.violet, pattern: 3 });
+  pinwheel(57, 58, -12, 8, 1, 6, -2, -0.7, 0, { color: COL.violet, pattern: 3 });
   shapeBurst(58, 36, 0, "heart", 22, 0.45, 0, { color: COL.pink, pattern: 0 });
   aimFan(59, RIGHT_EDGE, 0, 3, 0.4, 0.8, { color: COL.red, pattern: 2 });
 }
@@ -659,8 +709,26 @@ function finalize(bullets: Bullet[]) {
   return kept;
 }
 
-export function buildChart(): Bullet[] {
+function pressure() {
+  for (let i = 0; i < SECTIONS.length; i++) {
+    const sec = SECTIONS[i];
+    const level = diffTable[sec.beat]?.pressure ?? 0;
+    if (!level) continue;
+    const end = i + 1 < SECTIONS.length ? SECTIONS[i + 1].beat : 416;
+    for (let b = sec.beat; b < end; b++) {
+      const y = b % 2 ? 18 : -18;
+      const o = { color: COL.red, pattern: 2 };
+      if (level === 1) aimFan(b, RIGHT_EDGE, y, 1, 0, 0.8, o);
+      else aimFan(b, RIGHT_EDGE, y, level >= 4 ? 5 : 3, level >= 4 ? 0.7 : 0.4, 0.8, o);
+      if (level >= 3 && b + 0.5 < end) aimFan(b + 0.5, RIGHT_EDGE, 0, 1, 0, 0.8, o);
+    }
+  }
+}
+
+export function buildChart(difficulty: Record<number, Difficulty> = DIFFICULTY): Bullet[] {
   out = [];
+  rng = mulberry32(1225);
+  diffTable = difficulty;
   intro();
   firstDrop();
   fill60();
@@ -679,6 +747,7 @@ export function buildChart(): Bullet[] {
   fireworks();
   finale();
   outro();
+  pressure();
   return finalize(out);
 }
 

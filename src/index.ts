@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader";
 import Stats from "stats.js";
-import { ARENA, BEAT, SECTIONS, beatTime, sectionAt, timeBeat } from "./config";
+import { ARENA, BEAT, PLAYER_PAD, SECTIONS, beatTime, sectionAt, timeBeat } from "./config";
 import { Bullet, HITTABLE_SCALE, HIT_R, MAX_AGE_S, buildChart, bulletPos, inArena, presentScale, resolveAim } from "./chart";
 import { paperGrain, brushTexture, wrapAtlas } from "./textures";
 import { Scenery } from "./scenery";
@@ -192,6 +192,11 @@ new OBJLoader().load("elephant2.obj", (obj) => {
       el.castShadow = true;
     }
   });
+  // centre the body on the heart (the model's origin sits at its rump) so what you see is what can be hit
+  const ELEPHANT_SCALE = 0.8;
+  const c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+  obj.scale.setScalar(ELEPHANT_SCALE);
+  obj.position.set(-c.x * ELEPHANT_SCALE, -c.y * ELEPHANT_SCALE, 0);
   elephant = obj;
   player.add(obj);
   onLoaded();
@@ -367,8 +372,8 @@ function movePlayer(dt: number) {
   const len = Math.hypot(dx, dy) || 1;
   player.position.x += (dx / len) * speed * dt;
   player.position.y += (dy / len) * speed * dt;
-  player.position.x = THREE.MathUtils.clamp(player.position.x, ARENA.minX + 1.5, ARENA.maxX - 1.5);
-  player.position.y = THREE.MathUtils.clamp(player.position.y, ARENA.minY + 1.5, ARENA.maxY - 1.5);
+  player.position.x = THREE.MathUtils.clamp(player.position.x, ARENA.minX + PLAYER_PAD, ARENA.maxX - PLAYER_PAD);
+  player.position.y = THREE.MathUtils.clamp(player.position.y, ARENA.minY + PLAYER_PAD, ARENA.maxY - PLAYER_PAD);
   player.rotation.z += ((dy / len) * 0.18 - player.rotation.z) * Math.min(1, dt * 10);
 }
 

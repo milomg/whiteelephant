@@ -5,6 +5,7 @@ export const OFFSET = 1.982;
 export const UNIT = 20;
 
 export const ARENA = { minX: -50, maxX: 50, minY: -25, maxY: 25 };
+export const PLAYER_PAD = 3;
 
 export const beatTime = (b: number) => OFFSET + b * BEAT;
 export const timeBeat = (t: number) => (t - OFFSET) / BEAT;
