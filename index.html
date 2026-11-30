@@ -2,19 +2,114 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Document</title>
+    <title>White Elephant</title>
     <style>
       html,
-      body,
-      canvas {
+      body {
         margin: 0;
         padding: 0;
+        overflow: hidden;
+        background: #141a3a;
+        font-family: "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive;
+        color: #3b2a1e;
+        user-select: none;
+      }
+      canvas {
+        display: block;
+      }
+      #progress {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%) rotate(-0.4deg);
+        width: min(60vw, 720px);
+        height: 14px;
+        background: #f4ecdc;
+        border-radius: 2px;
+        box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.35);
+      }
+      #fill {
+        position: absolute;
+        inset: 3px auto 3px 3px;
+        width: 0;
+        background: repeating-linear-gradient(45deg, #e63946 0 8px, #f4f1de 8px 14px);
+        border-radius: 1px;
+      }
+      .tick {
+        position: absolute;
+        top: -4px;
+        width: 2px;
+        height: 22px;
+        background: #3b2a1e;
+        opacity: 0.35;
+      }
+      #section {
+        position: fixed;
+        top: 34px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #f4ecdc;
+        font-size: 15px;
+        letter-spacing: 1px;
+        text-shadow: 1px 2px 0 rgba(0, 0, 0, 0.5);
+      }
+      #stats {
+        position: fixed;
+        bottom: 12px;
+        left: 16px;
+        color: #f4ecdc;
+        font-size: 15px;
+        text-shadow: 1px 2px 0 rgba(0, 0, 0, 0.5);
+      }
+      #overlay {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%) rotate(-2deg);
+        background: #f4ecdc;
+        padding: 26px 40px 22px 56px;
+        min-width: 300px;
+        text-align: center;
+        box-shadow: 4px 6px 0 rgba(0, 0, 0, 0.35);
+        clip-path: polygon(14% 0, 100% 0, 100% 100%, 14% 100%, 0 50%);
+        transition: opacity 0.25s;
+      }
+      #overlay::before {
+        content: "";
+        position: absolute;
+        left: 30px;
+        top: 50%;
+        width: 12px;
+        height: 12px;
+        margin-top: -6px;
+        border-radius: 50%;
+        background: #141a3a;
+      }
+      #overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #overlay h1 {
+        margin: 0 0 6px;
+        font-size: 34px;
+        color: #b23a48;
+      }
+      #overlay p {
+        margin: 4px 0;
+        font-size: 17px;
+      }
+      #overlay .small {
+        font-size: 14px;
+        opacity: 0.7;
       }
     </style>
   </head>
   <body>
+    <div id="progress"><div id="fill"></div></div>
+    <div id="section"></div>
+    <div id="stats"></div>
+    <div id="overlay"></div>
     <script src="./src/index.ts" type="module"></script>
   </body>
 </html>
